@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: whisperglow
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true

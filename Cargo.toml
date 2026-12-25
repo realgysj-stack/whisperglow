@@ -1,0 +1,26 @@
+[package]
+name = "whisperglow"
+version = "0.1.0"
+edition = "2021"
+description = "Fast voice activity detection over HTTP, built for Render"
+license = "MIT"
+
+[lib]
+name = "whisperglow"
+path = "src/lib.rs"
+
+[[bin]]
+name = "whisperglow"
+path = "src/main.rs"
+
+[[bin]]
+name = "wg-bench"
+path = "src/bin/bench.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
