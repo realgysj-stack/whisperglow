@@ -7,7 +7,11 @@ use std::net::{TcpListener, TcpStream};
 use std::thread;
 use std::time::Duration;
 
-use whisperglow::{analysis_json, analyze, error_json, health_json, Format, ENGINE, VERSION};
+use whisperglow::profile::{SAME_SPEAKER, SAME_VOICE};
+use whisperglow::speaker;
+use whisperglow::{
+    analysis_json, analyze, error_json, health_json, listen, voice_json, Format, ENGINE, VERSION,
+};
 
 const MAX_HEADER: usize = 64 * 1024;
 const MAX_BODY: usize = 64 * 1024 * 1024;
@@ -161,17 +165,89 @@ fn serve(mut stream: TcpStream) -> std::io::Result<()> {
             "{engine} {version}\n\n\
              GET  /health                     liveness and version\n\
              POST /v1/detect                  measure voice in an audio body\n\
+             POST /v1/voice                   describe who is speaking in an audio body\n\
              \n\
              Query for /v1/detect:\n\
              format=wav|pcm16|f32             default is sniffed: WAV if it starts RIFF\n\
              rate=16000&channels=1            for raw pcm16 and f32\n\
-             windows=1                        include per-frame probability\n",
+             windows=1                        include per-frame probability\n\
+             \n\
+             Query for /v1/voice (format, rate and channels mean the same):\n\
+             same_speaker=0.04                how close two voices must sit to be one\n\
+             verify=<38 numbers, comma separated>  compare against an earlier fingerprint\n\
+             match=0.97                       similarity that counts as the same voice\n",
             engine = ENGINE,
             version = VERSION
         );
         return respond(&mut stream, "200 OK", "text/plain; charset=utf-8", &text);
     }
-    if path == "/v1/detect" {
+    if path == "/v1/voice" {
+        if request.method != "POST" {
+            return respond(
+                &mut stream,
+                "405 Method Not Allowed",
+                "application/json",
+                &error_json("use POST with an audio body"),
+            );
+        }
+        let format = match param(&pairs, "format") {
+            Some(f) => match Format::parse(&f) {
+                Some(f) => f,
+                None => {
+                    return respond(
+                        &mut stream,
+                        "400 Bad Request",
+                        "application/json",
+                        &error_json("unknown format; use wav, pcm16 or f32"),
+                    )
+                }
+            },
+            None => {
+                let riff = request.body.len() > 4 && &request.body[0..4] == b"RIFF";
+                let wav_type = request.content_type.to_ascii_lowercase().contains("wav");
+                if riff || wav_type {
+                    Format::Wav
+                } else {
+                    Format::Pcm16
+                }
+            }
+        };
+        let rate: u32 = param(&pairs, "rate").and_then(|r| r.parse().ok()).unwrap_or(16_000);
+        let channels: u16 = param(&pairs, "channels").and_then(|c| c.parse().ok()).unwrap_or(1);
+        let same = param(&pairs, "same_speaker")
+            .and_then(|v| v.parse::<f32>().ok())
+            .filter(|v| *v > 0.0 && *v < 1.0)
+            .unwrap_or(SAME_SPEAKER);
+        let match_at = param(&pairs, "match")
+            .and_then(|v| v.parse::<f32>().ok())
+            .filter(|v| *v > 0.0 && *v <= 1.0)
+            .unwrap_or(SAME_VOICE);
+        let verify: Option<Vec<f32>> = match param(&pairs, "verify") {
+            None => None,
+            Some(v) => {
+                let numbers: Vec<f32> = v
+                    .split(',')
+                    .filter_map(|n| n.trim().parse::<f32>().ok())
+                    .collect();
+                if numbers.len() != speaker::DIM {
+                    return respond(
+                        &mut stream,
+                        "400 Bad Request",
+                        "application/json",
+                        &error_json("verify needs the fingerprint from an earlier reply: 38 comma separated numbers"),
+                    );
+                }
+                Some(numbers)
+            }
+        };
+        match listen(&request.body, format, rate, channels, same) {
+            Ok(v) => {
+                let body = voice_json(&v, verify.as_deref(), match_at);
+                respond(&mut stream, "200 OK", "application/json", &body)
+            }
+            Err(e) => respond(&mut stream, "400 Bad Request", "application/json", &error_json(&e)),
+        }
+    } else if path == "/v1/detect" {
         if request.method != "POST" {
             return respond(
                 &mut stream,
