@@ -138,7 +138,11 @@ fn param(pairs: &[(String, String)], name: &str) -> Option<String> {
 
 fn respond(stream: &mut TcpStream, status: &str, kind: &str, body: &str) -> std::io::Result<()> {
     let head = format!(
-        "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n",
+        "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\
+         Access-Control-Allow-Origin: *\r\n\
+         Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n\
+         Access-Control-Allow-Headers: Content-Type\r\n\
+         Access-Control-Max-Age: 86400\r\n\r\n",
         status,
         kind,
         body.len()
@@ -156,6 +160,11 @@ fn serve(mut stream: TcpStream) -> std::io::Result<()> {
         Err(e) => return respond(&mut stream, "400 Bad Request", "application/json", &error_json(&e)),
     };
     let (path, pairs) = query(&request.target);
+
+    // A browser asks before it sends audio, and the answer has to be cheap.
+    if request.method == "OPTIONS" {
+        return respond(&mut stream, "204 No Content", "text/plain; charset=utf-8", "");
+    }
 
     if path == "/health" || path == "/healthz" {
         return respond(&mut stream, "200 OK", "application/json", &health_json());
