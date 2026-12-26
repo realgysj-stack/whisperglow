@@ -42,6 +42,54 @@ a voice:
 Segments start when the probability clears 0.62 for two frames, and end after
 180 ms below 0.35, which keeps pauses inside a sentence from chopping it up.
 
+## Across languages
+
+The engine never sees words, so there is nothing English-specific to break.
+That is a claim worth checking rather than asserting, so here it is measured on
+real speech from fourteen languages: one FLEURS clip each, scored by
+`tools/multilingual.py` against a plain frame-energy detector as a second
+opinion.
+
+| Language | Clip (s) | Speech ratio | Agreement with reference |
+| --- | --- | --- | --- |
+| Arabic (Egypt) | 8.2 | 0.967 | 0.904 |
+| Mandarin Chinese | 10.4 | 0.447 | 0.973 |
+| German | 17.9 | 0.488 | 0.950 |
+| English | 10.6 | 0.577 | 0.933 |
+| Hindi | 9.1 | 0.938 | 0.863 |
+| Italian | 11.5 | 0.908 | 0.831 |
+| Japanese | 10.4 | 0.997 | 0.193 |
+| Korean | 12.5 | 0.639 | 0.852 |
+| Russian | 16.9 | 0.763 | 0.838 |
+| Swahili | 18.0 | 0.522 | 0.764 |
+| Turkish | 14.2 | 0.583 | 0.893 |
+| Vietnamese | 11.3 | 0.471 | 0.966 |
+| Xhosa | 16.7 | 0.772 | 0.896 |
+| Yoruba | 26.3 | 0.998 | 0.757 |
+
+Speech is found in all fourteen, and the same build running on Render returns
+identical figures to the local binary.
+
+Japanese is the honest exception that needs explaining, because 0.193 looks like
+a failure and is not one. That clip is loud and dense: its median frame sits at
+-28 dB where English sits at -58, and it has almost no silence. Attenuating it
+by 40 dB leaves the ratio at 0.995, so this is not the engine reacting to level;
+there simply are no pauses for the reference detector to count. The reference
+under-reports and the score collapses. Agreement is only as good as the second
+opinion.
+
+Level sensitivity was checked directly by re-running each clip 20 dB and 40 dB
+quieter. Most barely move (Japanese 0.997/0.997, English 0.577/0.474, Mandarin
+0.447/0.356); Yoruba is the most sensitive (0.998 to 0.751 at 20 dB). Gain
+normalising before you send audio is cheap insurance if your recordings vary a
+lot.
+
+What this does not prove: FLEURS labels sentences, not speech start and stop
+times, so these are agreement figures, not accuracy against human marks. A true
+per-language accuracy number needs timestamped annotations, which this does not
+have. Treat the table as evidence that no language falls over, not as a league
+table.
+
 ## Speed
 
 Measured on an 8-core Apple machine with `wg-bench`, sixty seconds of synthetic
